@@ -154,8 +154,9 @@
   .message {
     position: fixed;
     top: clamp(18px, 4vh, 44px);
-    right: clamp(18px, 4vw, 56px);
-    width: min(34ch, 30vw);
+    left: calc(50% + min(50vw, 29vh) + 3vh);
+    right: auto;
+    width: min(34ch, 24vw);
     z-index: 50;
     pointer-events: none;
     text-align: left;
@@ -197,8 +198,16 @@
     margin-top: 20px;
   }
 
+  @media (max-width: 960px) {
+    .message {
+      left: auto;
+      right: clamp(18px, 4vw, 56px);
+      width: min(34ch, 34vw);
+    }
+  }
+
   @media (max-width: 720px) {
-    .message { width: min(48vw, 28ch); top: 14px; right: 14px; }
+    .message { left: auto; right: 14px; width: min(48vw, 28ch); top: 14px; }
     .flower-name { font-size: 17px; }
     .flower-lang { font-size: 10.5px; margin-top: 8px; }
     .quote { font-size: 14px; line-height: 1.5; margin-top: 14px; }
@@ -281,13 +290,19 @@
 (function () {
   'use strict';
 
+  /* =========================================================
+     ASSETS — tries candidates in order (png / jpg / variants)
+     so you don't need to rename files or match a single extension.
+     ========================================================= */
   const ASSETS = {
-    cyborg:      'assets/cyborg.png',
-    mask:        'assets/body-mask.png',
-    rose:        'assets/roses.jpg',
-    belladonna:  'assets/belladonna.jpg',
-    dandelion:   'assets/dandelion.jpg',
-    love:        'assets/love-lies-bleeding.jpg'
+    cyborg:     ['assets/cyborg.png', 'assets/cyborg.jpg'],
+    mask:       ['assets/body-mask.png', 'assets/body-mask.jpg', 'assets/bodymask.png'],
+    rose:       ['assets/roses.png', 'assets/roses.jpg', 'assets/roses.jpeg', 'assets/rose.png', 'assets/rose.jpg'],
+    belladonna: ['assets/belladonna.png', 'assets/belladonna.jpg', 'assets/belladonna.jpeg'],
+    dandelion:  ['assets/dandelion.png', 'assets/dandelion.jpg', 'assets/dandelion.jpeg'],
+    love:       ['assets/love-lies-bleeding.png', 'assets/love-lies-bleeding.jpg',
+                 'assets/love_lies_bleeding.png', 'assets/love_lies_bleeding.jpg',
+                 'assets/loveliesbleeding.png', 'assets/loveliesbleeding.jpg']
   };
 
   const MESSAGES = {
@@ -421,6 +436,9 @@
     chime({ root: 261.63, vol: 0.07, notes: [1, 1.5, 2], spread: 0.12, ring: 2.0 });
   }
 
+  /* =========================================================
+     IMAGE LOADING + RESOLVER
+     ========================================================= */
   function loadImage(src) {
     return new Promise((res, rej) => {
       const im = new Image();
@@ -430,8 +448,17 @@
     });
   }
 
-  async function keyToAlpha(src) {
-    const img = await loadImage(src);
+  async function resolveImage(candidates) {
+    for (const src of candidates) {
+      try {
+        const img = await loadImage(src);
+        return { src, img };
+      } catch (e) {}
+    }
+    throw new Error('no candidate loaded: ' + candidates.join(', '));
+  }
+
+  async function keyToAlphaImg(img) {
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     const c = document.createElement('canvas');
@@ -450,8 +477,7 @@
     return c.toDataURL('image/png');
   }
 
-  async function cropBorder(src) {
-    const img = await loadImage(src);
+  async function cropBorderImg(img, fallbackSrc) {
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     const c = document.createElement('canvas');
@@ -460,7 +486,7 @@
     ctx.drawImage(img, 0, 0);
     let id;
     try { id = ctx.getImageData(0, 0, w, h); }
-    catch (e) { return src; }
+    catch (e) { return fallbackSrc; }
 
     const d = id.data;
     const at = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
@@ -480,13 +506,13 @@
     let right = w - 1; while (right > left && !colHas(right)) right--;
 
     const cropW = right - left + 1, cropH = bottom - top + 1;
-    if (cropW >= w * 0.985 && cropH >= h * 0.985) return src;
-    if (cropW < w * 0.6 || cropH < h * 0.6) return src;
+    if (cropW >= w * 0.985 && cropH >= h * 0.985) return fallbackSrc;
+    if (cropW < w * 0.6 || cropH < h * 0.6) return fallbackSrc;
 
     const out = document.createElement('canvas');
     out.width = cropW; out.height = cropH;
     out.getContext('2d').drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
-    try { return out.toDataURL('image/jpeg', 0.92); } catch (e) { return src; }
+    try { return out.toDataURL('image/jpeg', 0.92); } catch (e) { return fallbackSrc; }
   }
 
   let sampler = null;
@@ -510,7 +536,8 @@
 
   async function setupMask() {
     try {
-      const url = await keyToAlpha(ASSETS.mask);
+      const { img } = await resolveImage(ASSETS.mask);
+      const url = await keyToAlphaImg(img);
       document.documentElement.style.setProperty('--body-mask', 'url("' + url + '")');
       sampler = await buildSampler(url);
     } catch (e) {
@@ -550,15 +577,19 @@
 
   async function setupCyborg() {
     let url = null;
-    try { url = await keyToAlpha(ASSETS.cyborg); }
-    catch (e) { console.warn('[cyborg] keying failed, using raw image:', e.message); }
+    let rawSrc = ASSETS.cyborg[0];
+    try {
+      const { src, img } = await resolveImage(ASSETS.cyborg);
+      rawSrc = src;
+      url = await keyToAlphaImg(img);
+    } catch (e) { console.warn('[cyborg] keying failed, using raw image:', e.message); }
 
     const lines = document.querySelectorAll('.cyborg-lines');
     if (url) {
       lines.forEach(el => { el.style.backgroundImage = 'url("' + url + '")'; });
     } else {
       document.body.classList.add('cyborg-raw');
-      lines.forEach(el => { el.style.backgroundImage = 'url("' + ASSETS.cyborg + '")'; });
+      lines.forEach(el => { el.style.backgroundImage = 'url("' + rawSrc + '")'; });
     }
   }
 
@@ -566,8 +597,10 @@
     const keys = ['rose', 'belladonna', 'dandelion', 'love'];
     for (const key of keys) {
       let url = null;
-      try { url = await cropBorder(ASSETS[key]); }
-      catch (e) { console.warn('[flower] missing:', key, e.message); }
+      try {
+        const { img, src } = await resolveImage(ASSETS[key]);
+        url = await cropBorderImg(img, src);
+      } catch (e) { console.warn('[flower] missing:', key, e.message); }
 
       const targets = document.querySelectorAll('[data-bg="' + key + '"]');
       targets.forEach(el => {

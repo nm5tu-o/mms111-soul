@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Why should our bodies end at the skin?</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;1,6..96,400&family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Italiana&family=Marcellus&display=swap" rel="stylesheet">
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    -webkit-font-smoothing: antialiased;
+    color: #fff;
+  }
+
+  :root {
+    --flank-x: 24%;
+    --flank-rot: 30deg;
+    --flank-op: 0.32;
+    --ghost-op: 0.26;
+
+    --mask: var(--body-mask, radial-gradient(ellipse 32% 48% at 47% 50%, #000 96%, transparent 100%));
+  }
+
+  @media (max-width: 640px) {
+    :root { --flank-x: 15%; --flank-rot: 26deg; }
+  }
+
+  .stage {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 46%, #070709 0%, #000 64%);
+    cursor: default;
+  }
+
+  .stage.cur-open {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23ffffff' stroke-width='1.1'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23ffffff'/%3E%3C/svg%3E") 16 16, pointer;
+  }
+  .stage.cur-back {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23ffffff' stroke-width='1.1'/%3E%3Cpath d='M20 16H12.5M15.5 12.5L12 16l3.5 3.5' fill='none' stroke='%23ffffff' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, pointer;
+  }
+  .stage.cur-loop {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23ffffff' stroke-width='1.1'/%3E%3Cpath d='M20.5 16a4.5 4.5 0 1 1-1.6-3.4' fill='none' stroke='%23ffffff' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M19 12.6v3.2h-3.2' fill='none' stroke='%23ffffff' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, pointer;
+  }
+
+  .scene {
+    position: relative;
+    width: min(94vw, 54vh);
+    aspect-ratio: 2 / 3;
+    opacity: 0;
+    animation: sceneIn 1.6s ease forwards 0.2s;
+  }
+  @keyframes sceneIn { to { opacity: 1; } }
+
+  .layer {
+    position: absolute; inset: 0;
+    perspective: 1400px;
+    perspective-origin: 50% 50%;
+  }
+
+  .door {
+    position: absolute; inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+    transition: transform 1.15s cubic-bezier(.2,.85,.2,1), opacity .9s ease;
+    backface-visibility: hidden;
+  }
+  .door.left  { clip-path: inset(0 50% 0 0); }
+  .door.right { clip-path: inset(0 0 0 50%); }
+
+  .layer.open .door.left {
+    transform: translateX(calc(var(--flank-x) * -1)) rotateY(var(--flank-rot)) scale(.94);
+    opacity: var(--flank-op);
+  }
+  .layer.open .door.right {
+    transform: translateX(var(--flank-x)) rotateY(calc(var(--flank-rot) * -1)) scale(.94);
+    opacity: var(--flank-op);
+  }
+  .layer.open.passed .door { opacity: 0; }
+
+  .scene.cascade .layer.open:not(.passed) .door {
+    opacity: 0;
+    transition: opacity .35s ease;
+  }
+
+  .cyborg-door .fill {
+    position: absolute; inset: 0;
+    background: #000;
+  }
+  .cyborg-lines {
+    position: absolute; inset: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .content {
+    position: absolute; inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .masked {
+    -webkit-mask-image: var(--mask);
+            mask-image: var(--mask);
+    -webkit-mask-size: 100% 100%;
+            mask-size: 100% 100%;
+    -webkit-mask-position: center;
+            mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+  }
+
+  .ghost {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.3s ease;
+    filter: drop-shadow(0 0 6px rgba(255,140,170,.30)) drop-shadow(0 0 18px rgba(255,60,110,.12));
+  }
+  .scene.opened .ghost { opacity: var(--ghost-op); }
+  .cyborg-raw .ghost { display: none; }
+
+  .img-fallback { background-image: var(--fallback) !important; background-size: cover; background-position: center; }
+  .cyborg-lines.img-fallback { background-image: none !important; }
+
+  [data-bg="rose"].img-fallback {
+    --fallback: radial-gradient(circle at 38% 30%, #8e1424 0%, #5a0c16 24%, #23060a 56%, #0a0203 100%),
+                repeating-radial-gradient(circle at 62% 66%, rgba(160,20,40,.28) 0 5px, transparent 5px 26px);
+  }
+  [data-bg="belladonna"].img-fallback {
+    --fallback: radial-gradient(circle at 50% 38%, #3a2350 0%, #1a0f26 42%, #050308 82%),
+                repeating-radial-gradient(circle at 40% 70%, rgba(90,60,130,.22) 0 4px, transparent 4px 22px);
+  }
+  [data-bg="dandelion"].img-fallback {
+    --fallback: radial-gradient(circle at 46% 34%, #d8c020 0%, #8a7a10 32%, #2a2a08 72%, #0a0a02 100%);
+  }
+  [data-bg="love"].img-fallback {
+    --fallback: radial-gradient(circle at 50% 34%, #b31230 0%, #5a0818 36%, #160207 76%, #050001 100%);
+  }
+
+  .message {
+    position: fixed;
+    top: clamp(18px, 4vh, 44px);
+    right: clamp(18px, 4vw, 56px);
+    width: min(34ch, 30vw);
+    z-index: 50;
+    pointer-events: none;
+    text-align: left;
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+    transition: opacity 2s cubic-bezier(.16,.7,.3,1),
+                transform 2s cubic-bezier(.16,.7,.3,1),
+                filter 2s ease;
+  }
+  .message.show { opacity: 1; transform: none; filter: blur(0); }
+  .message.quick { transition-duration: .45s, .45s, .45s; }
+
+  .flower-name {
+    font-weight: 400;
+    font-size: clamp(19px, 2.1vw, 32px);
+    text-transform: uppercase;
+    line-height: 1.1;
+    color: #fff;
+  }
+  .message[data-layer="2"] .flower-name { font-family: "Cormorant Garamond", Georgia, serif; letter-spacing: .26em; }
+  .message[data-layer="3"] .flower-name { font-family: "Bodoni Moda", Georgia, serif; letter-spacing: .20em; }
+  .message[data-layer="4"] .flower-name { font-family: "Marcellus", Georgia, serif; letter-spacing: .24em; }
+  .message[data-layer="5"] .flower-name { font-family: "Italiana", Georgia, serif; letter-spacing: .22em; }
+
+  .flower-lang {
+    font-style: italic;
+    font-size: clamp(11px, 0.95vw, 13px);
+    letter-spacing: .06em;
+    color: rgba(255,255,255,.55);
+    margin-top: 12px;
+    line-height: 1.5;
+  }
+  .quote {
+    font-style: italic;
+    font-size: clamp(15px, 1.3vw, 19px);
+    line-height: 1.6;
+    color: rgba(255,255,255,.92);
+    margin-top: 20px;
+  }
+
+  @media (max-width: 720px) {
+    .message { width: min(48vw, 28ch); top: 14px; right: 14px; }
+    .flower-name { font-size: 17px; }
+    .flower-lang { font-size: 10.5px; margin-top: 8px; }
+    .quote { font-size: 14px; line-height: 1.5; margin-top: 14px; }
+  }
+
+  .hint {
+    position: fixed; bottom: 18px; left: 50%;
+    transform: translateX(-50%);
+    font-style: italic;
+    font-size: 12px;
+    letter-spacing: .18em;
+    color: rgba(255,255,255,.45);
+    z-index: 40;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .8s ease;
+    display: none;
+  }
+  @media (hover: none) {
+    .hint { display: block; opacity: 1; }
+    .hint.hide { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .door { transition-duration: .35s, .35s; }
+    .message { transition-duration: .6s, .6s, .6s; }
+    .scene { animation-duration: .01s; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div class="scene" id="scene">
+
+    <div class="layer" data-layer="5">
+      <div class="content masked" data-bg="love"></div>
+    </div>
+
+    <div class="layer" data-layer="4">
+      <div class="door left  masked" data-bg="dandelion"></div>
+      <div class="door right masked" data-bg="dandelion"></div>
+    </div>
+
+    <div class="layer" data-layer="3">
+      <div class="door left  masked" data-bg="belladonna"></div>
+      <div class="door right masked" data-bg="belladonna"></div>
+    </div>
+
+    <div class="layer" data-layer="2">
+      <div class="door left  masked" data-bg="rose"></div>
+      <div class="door right masked" data-bg="rose"></div>
+    </div>
+
+    <div class="layer" data-layer="1">
+      <div class="door left cyborg-door">
+        <div class="fill masked"></div>
+        <div class="lines cyborg-lines"></div>
+      </div>
+      <div class="door right cyborg-door">
+        <div class="fill masked"></div>
+        <div class="lines cyborg-lines"></div>
+      </div>
+    </div>
+
+    <div class="ghost cyborg-lines"></div>
+
+  </div>
+</div>
+
+<aside class="message" id="message" aria-live="polite">
+  <h2 class="flower-name"></h2>
+  <p class="flower-lang"></p>
+  <p class="quote"></p>
+</aside>
+
+<div class="hint" id="hint">tap the outline</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const ASSETS = {
+    cyborg:      'assets/cyborg.png',
+    mask:        'assets/body-mask.png',
+    rose:        'assets/roses.jpg',
+    belladonna:  'assets/belladonna.jpg',
+    dandelion:   'assets/dandelion.jpg',
+    love:        'assets/love-lies-bleeding.jpg'
+  };
+
+  const MESSAGES = {
+    2: {
+      name:  'Wild Rose',
+      lang:  'pleasure and pain — the wound that heals',
+      quote: 'What happens when a cyborg body stops claiming innocence, forgets the garden, and refuses a single, pristine identity built on endless antagonistic dualisms without end?'
+    },
+    3: {
+      name:  'Belladonna',
+      lang:  'beautiful lady — poison and medicine in one body',
+      quote: 'If beauty and poison grow from the same root, which self was ever the single, pristine one?'
+    },
+    4: {
+      name:  'Dandelion',
+      lang:  "the lion's tooth — a weed that refuses the garden",
+      quote: 'Who drew the line between the garden and the wild — and what grows through it regardless?'
+    },
+    5: {
+      name:  'Love-Lies-Bleeding',
+      lang:  'a flower that does not fade — a name that will not end',
+      quote: 'Why should our bodies end at the skin?'
+    }
+  };
+
+  const stage  = document.getElementById('stage');
+  const scene  = document.getElementById('scene');
+  const msgEl  = document.getElementById('message');
+  const hintEl = document.getElementById('hint');
+  const layerEls = Array.from(document.querySelectorAll('.layer'));
+
+  const coarse = window.matchMedia('(hover: none)').matches;
+
+  let state = 1;
+  let busy  = false;
+  let msgTimer = null;
+
+  let ac = null;
+  let noiseBuf = null;
+
+  function ensureAudio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+
+  function getNoise(ctx, dur) {
+    if (noiseBuf && noiseBuf.duration >= dur) return noiseBuf;
+    const len = Math.ceil(ctx.sampleRate * dur);
+    const b = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    noiseBuf = b;
+    return b;
+  }
+
+  function whoosh({ pitch = 1, vol = 0.26, dur = 1.0, delay = 0, sweep = 'updown' } = {}) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const buf = getNoise(ctx, Math.max(dur, 1.3));
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.15;
+
+    if (sweep === 'down') {
+      f.frequency.setValueAtTime(900 * pitch, t);
+      f.frequency.exponentialRampToValueAtTime(220 * pitch, t + dur);
+    } else if (sweep === 'up') {
+      f.frequency.setValueAtTime(260 * pitch, t);
+      f.frequency.exponentialRampToValueAtTime(1200 * pitch, t + dur);
+    } else {
+      f.frequency.setValueAtTime(240 * pitch, t);
+      f.frequency.exponentialRampToValueAtTime(1600 * pitch, t + dur * 0.35);
+      f.frequency.exponentialRampToValueAtTime(300 * pitch, t + dur);
+    }
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start(t);
+    src.stop(t + dur + 0.05);
+  }
+
+  function chime({ root = 523.25, vol = 0.085, delay = 0, notes = [1, 1.2599, 1.4983, 2], spread = 0.075, ring = 1.3 } = {}) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + delay;
+    notes.forEach((n, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = root * n;
+      const g = ctx.createGain();
+      const s = t0 + i * spread;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(vol, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + ring);
+      o.connect(g).connect(ctx.destination);
+      o.start(s);
+      o.stop(s + ring + 0.05);
+    });
+  }
+
+  function playOpen(depth) {
+    const d = depth - 2;
+    const pitch = Math.max(0.55, 1 - 0.12 * d);
+    const root = 523.25 * Math.pow(0.86, d);
+    whoosh({ pitch, vol: 0.26, dur: 1.05 });
+    chime({ root, vol: 0.085, delay: 0.6 });
+  }
+  function playClose() {
+    whoosh({ pitch: 0.85, vol: 0.15, dur: 0.8, sweep: 'up' });
+  }
+  function playLoopStart() {
+    whoosh({ pitch: 0.7, vol: 0.2, dur: 1.6, sweep: 'down' });
+  }
+  function playCloseStep(i) {
+    whoosh({ pitch: 0.9 - 0.08 * i, vol: Math.max(0.05, 0.13 - 0.02 * i), dur: 0.7, sweep: 'up' });
+  }
+  function playLoopEnd() {
+    chime({ root: 261.63, vol: 0.07, notes: [1, 1.5, 2], spread: 0.12, ring: 2.0 });
+  }
+
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => rej(new Error('could not load ' + src));
+      im.src = src;
+    });
+  }
+
+  async function keyToAlpha(src) {
+    const img = await loadImage(src);
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const id = ctx.getImageData(0, 0, w, h);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] / 255;
+      const lum = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) * a;
+      d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
+      d[i + 3] = lum;
+    }
+    ctx.putImageData(id, 0, 0);
+    return c.toDataURL('image/png');
+  }
+
+  async function cropBorder(src) {
+    const img = await loadImage(src);
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    let id;
+    try { id = ctx.getImageData(0, 0, w, h); }
+    catch (e) { return src; }
+
+    const d = id.data;
+    const at = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
+    const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
+    const br = [0, 1, 2, 3].map(k => (corners[0][k] + corners[1][k] + corners[2][k] + corners[3][k]) / 4);
+    const differs = (x, y) => {
+      const i = (y * w + x) * 4;
+      const s = Math.abs(d[i] - br[0]) + Math.abs(d[i + 1] - br[1]) + Math.abs(d[i + 2] - br[2]) + Math.abs(d[i + 3] - br[3]);
+      return s > 48;
+    };
+    const rowHas = y => { for (let x = 0; x < w; x += 4) if (differs(x, y)) return true; return false; };
+    const colHas = x => { for (let y = 0; y < h; y += 4) if (differs(x, y)) return true; return false; };
+
+    let top = 0; while (top < h - 1 && !rowHas(top)) top++;
+    let bottom = h - 1; while (bottom > top && !rowHas(bottom)) bottom--;
+    let left = 0; while (left < w - 1 && !colHas(left)) left++;
+    let right = w - 1; while (right > left && !colHas(right)) right--;
+
+    const cropW = right - left + 1, cropH = bottom - top + 1;
+    if (cropW >= w * 0.985 && cropH >= h * 0.985) return src;
+    if (cropW < w * 0.6 || cropH < h * 0.6) return src;
+
+    const out = document.createElement('canvas');
+    out.width = cropW; out.height = cropH;
+    out.getContext('2d').drawImage(img, left, top, cropW, cropH, 0, 0, cropW, cropH);
+    try { return out.toDataURL('image/jpeg', 0.92); } catch (e) { return src; }
+  }
+
+  let sampler = null;
+
+  function buildSampler(url) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => {
+        const W = 160, H = 240;
+        const c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(im, 0, 0, W, H);
+        try { res({ w: W, h: H, data: ctx.getImageData(0, 0, W, H).data }); }
+        catch (e) { rej(e); }
+      };
+      im.onerror = () => rej(new Error('sampler load fail'));
+      im.src = url;
+    });
+  }
+
+  async function setupMask() {
+    try {
+      const url = await keyToAlpha(ASSETS.mask);
+      document.documentElement.style.setProperty('--body-mask', 'url("' + url + '")');
+      sampler = await buildSampler(url);
+    } catch (e) {
+      console.warn('[mask] falling back to ellipse:', e.message);
+      sampler = null;
+    }
+  }
+
+  function bodyInNorm(u, v) {
+    if (!sampler) {
+      const dx = (u - 0.47) / 0.30, dy = (v - 0.50) / 0.46;
+      return (dx * dx + dy * dy) < 1;
+    }
+    if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+    const x = Math.min(sampler.w - 1, Math.max(0, Math.floor(u * sampler.w)));
+    const y = Math.min(sampler.h - 1, Math.max(0, Math.floor(v * sampler.h)));
+    return sampler.data[(y * sampler.w + x) * 4 + 3] > 90;
+  }
+
+  function nearOutline(u, v, rect) {
+    const R = 36;
+    const du = R / rect.width, dv = R / rect.height;
+    const cIn = bodyInNorm(u, v);
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
+    let anyIn = false, allIn = true;
+    for (let i = 0; i < dirs.length; i++) {
+      const s = bodyInNorm(u + dirs[i][0] * du, v + dirs[i][1] * dv);
+      if (s) anyIn = true; else allIn = false;
+    }
+    return cIn ? !allIn : anyIn;
+  }
+
+  function inFlankZone(u, v) {
+    if (v < -0.05 || v > 1.05) return false;
+    return (u >= -0.25 && u <= 0.30) || (u >= 0.70 && u <= 1.25);
+  }
+
+  async function setupCyborg() {
+    let url = null;
+    try { url = await keyToAlpha(ASSETS.cyborg); }
+    catch (e) { console.warn('[cyborg] keying failed, using raw image:', e.message); }
+
+    const lines = document.querySelectorAll('.cyborg-lines');
+    if (url) {
+      lines.forEach(el => { el.style.backgroundImage = 'url("' + url + '")'; });
+    } else {
+      document.body.classList.add('cyborg-raw');
+      lines.forEach(el => { el.style.backgroundImage = 'url("' + ASSETS.cyborg + '")'; });
+    }
+  }
+
+  async function setupFlowers() {
+    const keys = ['rose', 'belladonna', 'dandelion', 'love'];
+    for (const key of keys) {
+      let url = null;
+      try { url = await cropBorder(ASSETS[key]); }
+      catch (e) { console.warn('[flower] missing:', key, e.message); }
+
+      const targets = document.querySelectorAll('[data-bg="' + key + '"]');
+      targets.forEach(el => {
+        if (url) el.style.backgroundImage = 'url("' + url + '")';
+        else el.classList.add('img-fallback');
+      });
+    }
+  }
+
+  function setState(n) {
+    state = n;
+    layerEls.forEach(el => {
+      const k = +el.dataset.layer;
+      el.classList.toggle('open',   state > k);
+      el.classList.toggle('passed', state > k + 1);
+    });
+    scene.classList.toggle('opened', state >= 2);
+  }
+
+  function hideMessage() {
+    clearTimeout(msgTimer);
+    msgEl.classList.add('quick');
+    msgEl.classList.remove('show');
+  }
+
+  function scheduleShow(layer, delay) {
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => {
+      const m = MESSAGES[layer];
+      if (!m) return;
+      msgEl.dataset.layer = layer;
+      msgEl.querySelector('.flower-name').textContent = m.name;
+      msgEl.querySelector('.flower-lang').textContent = m.lang;
+      msgEl.querySelector('.quote').textContent = m.quote;
+      msgEl.classList.remove('quick');
+      requestAnimationFrame(() => msgEl.classList.add('show'));
+    }, delay);
+  }
+
+  function hideHint() {
+    if (hintEl) hintEl.classList.add('hide');
+  }
+
+  function advance() {
+    if (busy || state >= 5) return;
+    busy = true;
+    hideHint();
+    hideMessage();
+    const next = state + 1;
+    setState(next);
+    playOpen(next);
+    scheduleShow(next, 950);
+    setCursor('');
+    setTimeout(() => { busy = false; }, 700);
+  }
+
+  function closeOne() {
+    if (busy || state <= 1) return;
+    busy = true;
+    hideMessage();
+    const prev = state - 1;
+    setState(prev);
+    playClose();
+    if (prev >= 2) scheduleShow(prev, 900);
+    setCursor('');
+    setTimeout(() => { busy = false; }, 600);
+  }
+
+  function loopBack() {
+    if (busy || state !== 5) return;
+    busy = true;
+    hideHint();
+    hideMessage();
+    setCursor('');
+    scene.classList.add('cascade');
+    playLoopStart();
+
+    const seq = [4, 3, 2, 1];
+    seq.forEach((s, i) => {
+      setTimeout(() => {
+        setState(s);
+        playCloseStep(i);
+      }, i * 480);
+    });
+
+    setTimeout(() => {
+      scene.classList.remove('cascade');
+      busy = false;
+      playLoopEnd();
+    }, 3 * 480 + 1250);
+  }
+
+  function setCursor(c) {
+    stage.classList.toggle('cur-open', c === 'open');
+    stage.classList.toggle('cur-back', c === 'back');
+    stage.classList.toggle('cur-loop', c === 'loop');
+  }
+
+  function hitInfo(e) {
+    const rect = scene.getBoundingClientRect();
+    const u = (e.clientX - rect.left) / rect.width;
+    const v = (e.clientY - rect.top)  / rect.height;
+    const inside = bodyInNorm(u, v);
+    const near   = nearOutline(u, v, rect);
+    const flank  = inFlankZone(u, v);
+    return { rect, u, v, inside, near, flank };
+  }
+
+  function onPointerMove(e) {
+    if (busy) { setCursor(''); return; }
+    const { inside, near, flank } = hitInfo(e);
+    let c = '';
+    if (state === 1) {
+      if (near || (coarse && inside)) c = 'open';
+    } else if (state < 5) {
+      if (inside) c = 'open';
+      else if (flank) c = 'back';
+    } else {
+      if (inside) c = 'loop';
+      else if (flank) c = 'back';
+    }
+    setCursor(c);
+  }
+
+  function onClick(e) {
+    if (busy) return;
+    const { inside, near, flank } = hitInfo(e);
+
+    if (state === 1) {
+      if (near || (coarse && inside)) advance();
+      return;
+    }
+    if (state < 5) {
+      if (inside) advance();
+      else if (flank) closeOne();
+      return;
+    }
+    if (inside) loopBack();
+    else if (flank) closeOne();
+  }
+
+  stage.addEventListener('pointermove', onPointerMove);
+  stage.addEventListener('click', onClick);
+  stage.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+
+  setState(1);
+  setupMask();
+  setupCyborg();
+  setupFlowers();
+})();
+</script>
+</body>
+</html>
